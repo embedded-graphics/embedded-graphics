@@ -142,7 +142,15 @@ where
     /// expected size based on the given image dimensions and the color depth.
     pub const fn new(data: &'a [u8], size: Size) -> Result<Self, ImageRawError> {
         let expected_size =
-            bytes_per_row(size.width, C::Raw::BITS_PER_PIXEL) * size.height as usize;
+            bytes_per_row(size.width, C::Raw::BITS_PER_PIXEL).saturating_mul(size.height as u64);
+
+        // Slices are never larger than `isize::MAX` bytes, which means that no slice can match a
+        // size that was saturated to `usize::MAX`.
+        let expected_size = if expected_size > usize::MAX as u64 {
+            usize::MAX
+        } else {
+            expected_size as usize
+        };
 
         if data.len() != expected_size {
             return Err(ImageRawError::InvalidDataSize {
@@ -192,8 +200,10 @@ where
 }
 
 /// Returns the length of each row in bytes.
-const fn bytes_per_row(width: u32, bits_per_pixel: usize) -> usize {
-    (width as usize * bits_per_pixel).div_ceil(8)
+///
+/// The calculation uses `u64` to prevent overflows on targets with a smaller `usize`.
+const fn bytes_per_row(width: u32, bits_per_pixel: usize) -> u64 {
+    (width as u64 * bits_per_pixel as u64).div_ceil(8)
 }
 
 impl<'a, C, O> ImageDrawable for ImageRaw<'a, C, O>
@@ -745,5 +755,34 @@ mod tests {
         assert_eq!(image_data.pixel(Point::new(0, -1)), None);
         assert_eq!(image_data.pixel(Point::new(9, 0)), None);
         assert_eq!(image_data.pixel(Point::new(9, 3)), None);
+    }
+
+    #[test]
+    fn new_with_overflowing_data_size() {
+        // The expected data size exceeds 64 bits and would wrap around to exactly 0 for the 32 BPP
+        // image.
+        let error = ImageRawError::InvalidDataSize {
+            expected_data_size: usize::MAX,
+        };
+
+        assert_eq!(
+            ImageRaw::<Rgb888>::new(&[], Size::new(u32::MAX, u32::MAX)),
+            Err(error)
+        );
+        assert_eq!(
+            ImageRaw::<TestColorU32>::new(&[], Size::new(1 << 31, 1 << 31)),
+            Err(error)
+        );
+    }
+
+    #[test]
+    fn bytes_per_row_for_large_widths() {
+        assert_eq!(bytes_per_row(9, 1), 2);
+        assert_eq!(bytes_per_row(3, 12), 5);
+
+        // The number of bits per row doesn't fit into 32 bits.
+        assert_eq!(bytes_per_row(1 << 31, 2), 1 << 29);
+        assert_eq!(bytes_per_row(1 << 30, 4), 1 << 29);
+        assert_eq!(bytes_per_row(u32::MAX, 32), 0x3_FFFF_FFFC);
     }
 }
