@@ -35,6 +35,7 @@ Embedded Graphics is a `no_std` library for adding graphics features to display 
 ### Fixed
 
 - [#824](https://github.com/embedded-graphics/embedded-graphics/pull/824) Fixed an integer overflow in the line joint calculation, which caused a panic when a `Triangle` or `Polyline` with a large corner was drawn with a stroke.
+- [#832](https://github.com/embedded-graphics/embedded-graphics/pull/832) Fixed integer overflows in the data size calculation of `ImageRaw::new`, which caused a panic in debug builds or could accept data with the wrong length in release builds when a very large image size was used.
 
 ## [0.8.2] - 2026-02-15
 
