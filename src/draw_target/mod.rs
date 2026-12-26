@@ -15,6 +15,34 @@ pub use translated::Translated;
 pub use embedded_graphics_core::draw_target::DrawTarget;
 
 /// Extension trait for `DrawTarget`s.
+///
+/// # Combining draw targets
+///
+/// Draw targets can be combined to draw part of a larger image at a different position.
+/// For example, translate the origin to `(10, 5)` and then clip drawing to a two-pixel
+/// wide area in the translated coordinate system. The clip is applied first, so only
+/// pixels inside the local area are translated and sent to the display.
+///
+/// ```
+/// use embedded_graphics::{
+///     mock_display::MockDisplay, pixelcolor::BinaryColor, prelude::*, primitives::Rectangle,
+/// };
+///
+/// let mut display = MockDisplay::new();
+/// let mut translated = display.translated(Point::new(10, 5));
+/// let area = Rectangle::new(Point::new(1, 0), Size::new(2, 1));
+/// let mut clipped = translated.clipped(&area);
+///
+/// // Only the middle two pixels of this row are inside the clip area.
+/// let row = Rectangle::new(Point::zero(), Size::new(4, 1));
+/// clipped.fill_solid(&row, BinaryColor::On)?;
+///
+/// assert_eq!(display.get_pixel(Point::new(10, 5)), None);
+/// assert_eq!(display.get_pixel(Point::new(11, 5)), Some(BinaryColor::On));
+/// assert_eq!(display.get_pixel(Point::new(12, 5)), Some(BinaryColor::On));
+/// assert_eq!(display.get_pixel(Point::new(13, 5)), None);
+/// # Ok::<(), core::convert::Infallible>(())
+/// ```
 pub trait DrawTargetExt: DrawTarget + Sized {
     /// Creates a translated draw target based on this draw target.
     ///
